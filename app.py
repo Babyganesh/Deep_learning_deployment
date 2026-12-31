@@ -1,66 +1,98 @@
-# 1. Import Libraries
 
 import streamlit as st
 import tensorflow as tf
 import numpy as np
 from PIL import Image, ImageOps
+from pathlib import Path
 
+# Page configuration
+st.set_page_config(
+    page_title="CNN Digit Recognition",
+    page_icon="🔢",
+    layout="centered"
+)
 
-# 2. Load Trained CNN Model
+# Application title
+st.title("CNN - Handwritten Digit Recognition")
+st.write("Upload a handwritten digit image to predict the number.")
 
-model = tf.keras.models.load_model("mnist_cnn.keras")
+# Model file path
+MODEL_PATH = Path(__file__).parent / "mnist_cnn.keras"
 
+# Load trained CNN model
+@st.cache_resource
+def load_model():
+    model = tf.keras.models.load_model(
+        MODEL_PATH,
+        compile=False
+    )
+    return model
 
-# 3. Create Web Application
+# Model loading
+try:
+    model = load_model()
+    st.success("CNN Model Loaded Successfully!")
 
-st.title("MNIST Digit Classifier")
+except Exception as e:
+    st.error("Model loading failed!")
+    st.exception(e)
+    st.stop()
 
-st.write("Upload a handwritten digit image")
-
-
-# 4. Upload Image
-
+# Upload image
 uploaded_file = st.file_uploader(
-    "Upload Image",
+    "Upload your digit image",
     type=["png", "jpg", "jpeg"]
 )
 
-
-# 5. Process Uploaded Image
-
 if uploaded_file is not None:
 
-    image = Image.open(uploaded_file).convert("L")
+    try:
+        # Read image
+        image = Image.open(uploaded_file).convert("L")
 
-    st.image(image, caption="Uploaded Image")
+        st.image(
+            image,
+            caption="Uploaded Image",
+            width=200
+        )
 
-    # Resize Image
-    image = image.resize((28, 28))
+        # Resize image to 28x28
+        image = ImageOps.fit(image, (28, 28))
 
-    # Convert Image to Array
-    image_array = np.array(image)
+        # Convert image into array
+        image_array = np.array(image)
 
-    # Invert white paper with dark handwriting
-    image_array = 255 - image_array
+        # Invert image for white background
+        image_array = 255 - image_array
 
-    # Normalize Image
-    image_array = image_array / 255.0
+        # Normalize image
+        image_array = image_array.astype("float32") / 255.0
 
-    # Reshape Image
-    image_array = image_array.reshape(1, 28, 28, 1)
+        # Reshape image
+        image_array = image_array.reshape(1, 28, 28, 1)
 
+        # Prediction
+        prediction = model.predict(
+            image_array,
+            verbose=0
+        )
 
-    # 6. Predict Image
+        # Get predicted digit
+        predicted_digit = np.argmax(prediction[0])
 
-    prediction = model.predict(image_array)
+        # Confidence score
+        confidence = np.max(prediction[0]) * 100
 
-    predicted_digit = np.argmax(prediction)
+        # Display output
+        st.subheader("Prediction Result")
 
-    confidence = np.max(prediction) * 100
+        st.success(f"Predicted Digit: {predicted_digit}")
 
+        st.metric(
+            "Confidence",
+            f"{confidence:.2f}%"
+        )
 
-    # 7. Display Result
-
-    st.success(f"Predicted Digit: {predicted_digit}")
-
-    st.write(f"Confidence: {confidence:.2f}%")
+    except Exception as e:
+        st.error("Image prediction failed!")
+        st.exception(e)
